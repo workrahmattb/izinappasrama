@@ -66,6 +66,11 @@ Untuk mengganti nama atau menambah pos, masuk sebagai Super Admin lalu buka **St
 - Mengizinkan `public/build` masuk Git agar hosting dapat memakai aset Vite hasil build lokal. `.env` dan varian `.env.*` diabaikan dengan pengecualian `.env.example`. Dependensi hasil instalasi, autentikasi Composer, hot file Vite, dan data runtime tetap diabaikan.
 - Menjalankan build dan memeriksa aturan dengan metadata Git sementara. Dua belas jalur lokal yang diuji diabaikan, enam jalur yang diperlukan dapat dilacak, dan sepuluh aset yang dirujuk manifest tersedia. Folder proyek belum memiliki metadata Git. Push, pull, dan document root hosting belum diverifikasi.
 
+### 1 Desember 2026 — README repositori
+
+- Membuat [README.md](README.md) sebagai panduan GitHub. Isinya mencakup alur RFID, peran, instalasi dan demo lokal, pengujian, deploy awal, update melalui Git, dan struktur proyek.
+- Memeriksa tautan lokal, perintah bootstrap Super Admin, dan persyaratan platform terhadap dependensi terpasang. Suite PHPUnit mencatat 47 tes lulus dan dua tes dilewati. Panduan hosting belum dijalankan pada server produksi.
+
 ## Peta kode
 
 | Area | Lokasi |
