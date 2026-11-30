@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\PermitDesk;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class PermitDeskTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $member;
+
+    private int $permission;
+
+    private int $gate;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(now('Asia/Jakarta')->setTime(10, 0));
+        $dorm = DB::table('dorms')->insertGetId(['name' => 'Asrama Merapi']);
+        $this->member = DB::table('members')->insertGetId(['name' => 'Budi', 'member_code' => '123', 'dorm_id' => $dorm]);
+        DB::table('cards')->insert(['member_id' => $this->member, 'uid' => '00001234']);
+        $this->permission = DB::table('stations')->insertGetId(['name' => 'Meja izin', 'type' => 'permission']);
+        $this->gate = DB::table('stations')->insertGetId(['name' => 'Gerbang utama', 'type' => 'gate']);
+    }
+
+    public function test_two_desks_require_confirmation_for_exit_and_return(): void
+    {
+        $due = now('Asia/Jakarta')->toDateString();
+        $this->actingAs(User::factory()->create(['role' => 'permission_admin']));
+        $this->get(route('permits.create'))->assertOk();
+        Livewire::test('pages::permits.scan')
+            ->set('stationId', $this->permission)
+            ->call('scan', '00001234')
+            ->assertSet('result', 'pending')
+            ->assertSee('Asrama Merapi')
+            ->set('type', 1)
+            ->set('due', $due)
+            ->call('issue')
+            ->assertHasNoErrors()
+            ->assertSet('result', 'issued');
+
+        $this->assertDatabaseHas('leave_permits', ['member_id' => $this->member, 'status' => 'ready']);
+        $this->actingAs(User::factory()->create(['role' => 'guard']));
+        $this->get(route('permits.ready'))->assertOk()->assertSee('Budi')->assertSee('Asrama Merapi');
+        $this->get(route('permits.gate'))->assertOk()->assertSee('Scan Gerbang');
+        $gate = Livewire::test('pages::permits.scan', ['desk' => 'gate'])->set('stationId', $this->gate)
+            ->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi keluar');
+        $this->assertDatabaseHas('leave_permits', ['status' => 'ready', 'exited_at' => null]);
+
+        $gate->call('decide', false)->assertHasErrors('reason')
+            ->set('reason', 'Foto perlu diperiksa')->call('decide', false)->assertSet('result', 'guard_rejected');
+        $this->assertDatabaseHas('leave_permits', ['status' => 'ready']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'guard_rejected']);
+        $gate->call('scan', '00001234')->assertSet('result', 'duplicate');
+        $this->travel(6)->seconds();
+        $gate->call('scan', '00001234')->call('decide', true)->assertSet('result', 'accepted');
+        $this->assertDatabaseHas('leave_permits', ['status' => 'out']);
+        $this->travel(1)->days();
+        app(PermitDesk::class)->refreshStatuses();
+        $this->assertDatabaseHas('leave_permits', ['status' => 'overdue']);
+        $this->get(route('permits.outside'))->assertOk()->assertSee('Terlambat');
+
+        $gate->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi kembali')
+            ->call('decide', true)->assertSet('result', 'accepted');
+        $this->assertDatabaseHas('leave_permits', ['status' => 'returned']);
+    }
+
+    public function test_guard_cannot_issue_or_manage_data_and_no_permit_is_logged(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'guard']));
+        $this->get(route('permits.create'))->assertForbidden();
+        $this->get(route('permits.history'))->assertForbidden();
+        $this->post(route('master.save', 'dorms'), ['name' => 'Asrama baru'])->assertForbidden();
+        $result = app(PermitDesk::class)->scan('gate', $this->gate, '00001234');
+        $this->assertSame('no_permit', $result['result']);
+        $this->assertDatabaseHas('scan_logs', ['id' => $result['id'], 'result' => 'no_permit']);
+    }
+
+    public function test_active_permit_blocks_another_and_can_be_cancelled_or_expired(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'permission_admin']));
+        $desk = app(PermitDesk::class);
+        $due = now('Asia/Jakarta')->toDateString();
+        $scan = $desk->scan('permission', $this->permission, '00001234');
+        $desk->issue($scan['id'], 1, $due, '');
+        $this->travel(6)->seconds();
+        $this->assertSame('active_permit', $desk->scan('permission', $this->permission, '00001234')['result']);
+        $desk->close(DB::table('leave_permits')->value('id'), 'Berubah rencana', true);
+        $this->assertDatabaseHas('leave_permits', ['status' => 'cancelled']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'cancelled']);
+        $this->travel(6)->seconds();
+        $scan = $desk->scan('permission', $this->permission, '00001234');
+        $desk->issue($scan['id'], 1, $due, '');
+        $this->travel(1)->days();
+        $desk->refreshStatuses();
+        $this->assertDatabaseHas('leave_permits', ['status' => 'expired']);
+    }
+
+    public function test_student_only_sees_their_own_permits(): void
+    {
+        $desk = app(PermitDesk::class);
+        $due = now('Asia/Jakarta')->toDateString();
+        $this->actingAs(User::factory()->create(['role' => 'permission_admin']));
+        $desk->issue($desk->scan('permission', $this->permission, '00001234')['id'], 1, $due, '');
+
+        $other = DB::table('members')->insertGetId([
+            'name' => 'Siswa lain',
+            'member_code' => '124',
+            'dorm_id' => DB::table('members')->where('id', $this->member)->value('dorm_id'),
+        ]);
+        DB::table('cards')->insert(['member_id' => $other, 'uid' => '00001235']);
+        $desk->issue($desk->scan('permission', $this->permission, '00001235')['id'], 2, $due, '');
+
+        $this->actingAs(User::factory()->create(['role' => 'member', 'member_id' => $this->member]));
+        $this->get(route('permits.mine', ['member_id' => $other]))
+            ->assertOk()->assertSee('Budi')->assertDontSee('Siswa lain');
+        $this->get(route('members.photo', $other))->assertForbidden();
+    }
+
+    public function test_super_admin_can_manage_students_and_dorms(): void
+    {
+        $user = User::factory()->create(['role' => 'admin']);
+        $this->artisan('permissions:admin', ['email' => $user->email, '--super' => true])->assertSuccessful();
+        $this->artisan('permissions:admin', ['email' => $user->email])->assertSuccessful();
+        $user->refresh();
+        $this->assertSame('super_admin', $user->role);
+
+        $this->actingAs($user);
+        $this->get(route('dashboard'))->assertOk()->assertSee('Super Admin')->assertSee('Kelola Asrama');
+        $this->post(route('master.save', 'dorms'), ['name' => 'Asrama Rinjani'])->assertRedirect(route('master.index', 'dorms'))->assertSessionHasNoErrors();
+        $dorm = DB::table('dorms')->where('name', 'Asrama Rinjani')->value('id');
+        $this->post(route('master.save', 'members'), [
+            'name' => 'Siswa Rinjani', 'member_code' => '987', 'dorm_id' => $dorm, 'is_active' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('members', ['member_code' => '987', 'dorm_id' => $dorm]);
+        $this->get(route('master.index', ['users', 'edit' => $user->id]))->assertOk()->assertSee('Super Admin');
+    }
+
+    public function test_regular_admin_cannot_create_or_edit_a_super_admin(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get(route('master.index', 'users'))->assertOk()->assertDontSee($superAdmin->email);
+        $this->post(route('master.save', ['users', $superAdmin->id]), [
+            'name' => 'Changed', 'email' => $superAdmin->email, 'role' => 'admin',
+        ])->assertNotFound();
+        $this->post(route('master.save', 'users'), [
+            'name' => 'New Admin', 'email' => 'new@example.test', 'role' => 'super_admin',
+            'password' => 'Local-example-1234', 'password_confirmation' => 'Local-example-1234',
+        ])->assertSessionHasErrors('role');
+        $this->assertDatabaseMissing('users', ['email' => 'new@example.test']);
+    }
+
+    public function test_admin_forms_preserve_search_and_keep_validation_feedback(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin', 'email' => 'superadmin@example.test']);
+        $this->actingAs($user);
+
+        $list = route('master.index', ['users', 'q' => $user->email]);
+        $form = route('master.index', ['users', 'q' => $user->email, 'create' => 1]);
+        $this->get($list)->assertOk()->assertSee('1 hasil pencarian');
+        $this->get($form)->assertOk()->assertSee('Tambah pengguna');
+        $this->from($form)->post(route('master.save', ['users', 'q' => $user->email]), [
+            'name' => 'Akun uji', 'email' => 'invalid', 'role' => 'guard',
+        ])->assertRedirect($form)->assertSessionHasErrors('email');
+
+        $dorms = route('master.index', ['dorms', 'q' => 'Merapi']);
+        $this->post(route('master.save', ['dorms', 'q' => 'Merapi']), [
+            'name' => 'Merapi Barat',
+        ])->assertRedirect($dorms)->assertSessionHasNoErrors();
+        $this->get($dorms)->assertOk()->assertSee('Merapi Barat');
+    }
+
+    public function test_admin_can_manage_master_data_and_public_registration_is_closed(): void
+    {
+        $this->get('/register')->assertNotFound();
+        $this->post('/register')->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get(route('master.index', 'members'))->assertOk()->assertSee('Budi');
+        $this->post(route('master.save', 'cards'), [
+            'uid' => ' 00ab ', 'member_id' => $this->member, 'status' => 'active',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('master.index', 'cards'));
+        $this->assertDatabaseHas('cards', ['uid' => '00AB']);
+        $this->assertDatabaseHas('audit_logs', ['auditable_type' => 'cards', 'action' => 'created']);
+    }
+}
