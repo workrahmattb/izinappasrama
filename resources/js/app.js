@@ -20,7 +20,7 @@ document.addEventListener('alpine:init', () => {
 
         focusScanner() {
             if (this.$wire.stationId && this.$wire.result !== 'pending' && !this.busy && matchMedia('(pointer: fine)').matches) {
-                this.$refs.uid.focus({ preventScroll: true });
+                this.$refs.uid?.focus({ preventScroll: true });
             }
         },
 

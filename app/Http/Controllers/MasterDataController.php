@@ -7,6 +7,7 @@ use App\Services\Audit;
 use App\Services\PermitDesk;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -139,6 +140,47 @@ class MasterDataController extends Controller
         }
 
         return to_route('master.index', [$section, ...$request->only('q')])->with('status', 'Data tersimpan.');
+    }
+
+    public function remove(Request $request, string $section, int $id): RedirectResponse
+    {
+        $query = $this->query($section)->where('id', $id);
+        abort_if($section === 'audit_logs', 403);
+
+        if ($section === 'members') {
+            return $this->removeStudent($request, $id);
+        }
+
+        $linkedMessage = 'Data masih terhubung dengan data lain atau riwayat operasional.';
+        try {
+            DB::transaction(function () use ($query, $section, $id, $request, $linkedMessage) {
+                $before = $query->lockForUpdate()->first();
+                abort_unless($before !== null, 404);
+
+                if ($section === 'users') {
+                    abort_if($before->role === 'super_admin' || $id === $request->user()->id, 403);
+
+                    foreach (['audit_logs' => 'user_id', 'scan_logs' => 'created_by', 'cards' => 'registered_by'] as $table => $column) {
+                        if (DB::table($table)->where($column, $id)->exists()) {
+                            throw ValidationException::withMessages(['delete' => $linkedMessage]);
+                        }
+                    }
+                }
+
+                $query->delete();
+                Audit::record('deleted', $section, $id, $this->auditable($before), null);
+            }, 3);
+        } catch (QueryException $exception) {
+            $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+            if ($driverCode === 1451 || $exception->getCode() === '23503'
+                || ($driverCode === 19 && str_contains($exception->errorInfo[2] ?? '', 'FOREIGN KEY constraint failed'))) {
+                throw ValidationException::withMessages(['delete' => $linkedMessage]);
+            }
+
+            throw $exception;
+        }
+
+        return to_route('master.index', [$section, ...$request->only('q')])->with('status', 'Data dihapus.');
     }
 
     public function removeStudent(Request $request, int $member): RedirectResponse

@@ -51,7 +51,7 @@ class PermitDeskTest extends TestCase
         $this->get(route('permits.ready'))->assertOk()->assertSee('Budi')->assertSee('Asrama Merapi');
         $this->get(route('permits.gate'))->assertOk()->assertSee('Scan Gerbang');
         $gate = Livewire::test('pages::permits.scan', ['desk' => 'gate'])->set('stationId', $this->gate)
-            ->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi keluar');
+            ->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi keluar')->assertSee('Catat keluar')->assertDontSee('Masukkan UID');
         $this->assertDatabaseHas('leave_permits', ['status' => 'ready', 'exited_at' => null]);
 
         $gate->call('decide', false)->assertHasErrors('reason')
@@ -67,7 +67,7 @@ class PermitDeskTest extends TestCase
         $this->assertDatabaseHas('leave_permits', ['status' => 'overdue']);
         $this->get(route('permits.outside'))->assertOk()->assertSee('Terlambat');
 
-        $gate->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi kembali')
+        $gate->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi kembali')->assertSee('Catat kembali')
             ->call('decide', true)->assertSet('result', 'accepted');
         $this->assertDatabaseHas('leave_permits', ['status' => 'returned']);
     }
@@ -133,7 +133,7 @@ class PermitDeskTest extends TestCase
         $this->assertSame('super_admin', $user->role);
 
         $this->actingAs($user);
-        $this->get(route('dashboard'))->assertOk()->assertSee('Super Admin')->assertSee('Kelola Asrama');
+        $this->get(route('dashboard'))->assertOk()->assertSee('Super Admin')->assertSee('Status gerbang');
         $this->post(route('master.save', 'dorms'), ['name' => 'Asrama Rinjani'])->assertRedirect(route('master.index', 'dorms'))->assertSessionHasNoErrors();
         $dorm = DB::table('dorms')->where('name', 'Asrama Rinjani')->value('id');
         $this->post(route('master.save', 'members'), [
@@ -189,5 +189,46 @@ class PermitDeskTest extends TestCase
         ])->assertSessionHasNoErrors()->assertRedirect(route('master.index', 'cards'));
         $this->assertDatabaseHas('cards', ['uid' => '00AB']);
         $this->assertDatabaseHas('audit_logs', ['auditable_type' => 'cards', 'action' => 'created']);
+    }
+
+    public function test_admin_can_remove_unused_master_data_but_cannot_remove_referenced_data(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
+        $unused = DB::table('dorms')->insertGetId(['name' => 'Asrama kosong']);
+        $used = DB::table('members')->where('id', $this->member)->value('dorm_id');
+        $list = route('master.index', ['dorms', 'q' => 'Asrama']);
+
+        $this->get($list)->assertOk()->assertSee('Hapus Asrama kosong');
+        $this->delete(route('master.remove', ['dorms', $unused, 'q' => 'Asrama']))
+            ->assertRedirect($list)->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('dorms', ['id' => $unused]);
+        $this->assertDatabaseHas('audit_logs', ['auditable_type' => 'dorms', 'auditable_id' => $unused, 'action' => 'deleted']);
+
+        $this->from($list)->delete(route('master.remove', ['dorms', $used]))
+            ->assertRedirect($list)->assertSessionHasErrors('delete');
+        $this->assertDatabaseHas('dorms', ['id' => $used]);
+    }
+
+    public function test_delete_actions_protect_the_signed_in_account_super_admin_and_audit_log(): void
+    {
+        $user = User::factory()->create(['role' => 'super_admin']);
+        $other = User::factory()->create(['role' => 'super_admin']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($user);
+
+        $this->delete(route('master.remove', ['users', $other->id]))->assertForbidden();
+        $this->delete(route('master.remove', ['audit_logs', 1]))->assertForbidden();
+        $this->actingAs($admin)->delete(route('master.remove', ['users', $admin->id]))->assertForbidden();
+        $this->assertModelExists($other);
+        $this->assertModelExists($admin);
+    }
+
+    public function test_student_removal_from_the_table_archives_instead_of_deleting(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get(route('master.index', 'members'))->assertOk()->assertSee('Arsipkan Budi');
+        $this->delete(route('master.remove', ['members', $this->member]))
+            ->assertRedirect(route('master.index', 'members'));
+        $this->assertNotNull(DB::table('members')->where('id', $this->member)->value('deleted_at'));
     }
 }

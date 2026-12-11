@@ -3,7 +3,7 @@
     $tabs = $isGuard
         ? [
             ['permits.gate', 'Scan', 'qr-code'],
-            ['permits.ready', 'Izin Keluar', 'clipboard-document-list'],
+            ['permits.ready', 'Siap keluar', 'clipboard-document-list'],
             ['permits.outside', 'Di Luar', 'arrow-right-start-on-rectangle'],
         ]
         : [
@@ -19,7 +19,7 @@
         <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f5">
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">
     </head>
-    <body class="font-sans bg-zinc-100 text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
+    <body class="operations-theme font-sans bg-zinc-100 text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
         <div class="operations-shell mx-auto min-h-svh w-full max-w-xl px-4 sm:px-6">
             <header class="grid min-h-16 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 py-3">
                 <div class="flex items-center gap-2.5 font-semibold tracking-tight">

@@ -36,6 +36,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth', 'verified', 'can:manage-master'])->prefix('admin')->group(function () {
     Route::get('data/{section}', [MasterDataController::class, 'index'])->name('master.index');
     Route::post('data/{section}/{id?}', [MasterDataController::class, 'save'])->whereNumber('id')->name('master.save');
+    Route::delete('data/{section}/{id}', [MasterDataController::class, 'remove'])->whereNumber('id')->name('master.remove');
     Route::delete('siswa/{member}', [MasterDataController::class, 'removeStudent'])->whereNumber('member')->name('master.remove-student');
 });
 

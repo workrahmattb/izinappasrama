@@ -132,7 +132,32 @@
                                             </div>
                                         </flux:modal>
                                     @else
-                                        <flux:button :href="route('master.index', [$section, ...$base, 'edit' => $row->id])" wire:navigate variant="ghost" :aria-label="'Edit '.$title">Edit</flux:button>
+                                        <div class="flex flex-wrap justify-end gap-x-1">
+                                            <flux:button :href="route('master.index', [$section, ...$base, 'edit' => $row->id])" wire:navigate variant="ghost" :aria-label="'Edit '.$title">Edit</flux:button>
+                                            @unless ($section === 'users' && ($row->role === 'super_admin' || $row->id === auth()->id()))
+                                                @php
+                                                    $operation = $section === 'members' ? 'Arsipkan' : 'Hapus';
+                                                    $dialog = 'remove-'.$section.'-'.$row->id;
+                                                @endphp
+                                                <flux:modal.trigger :name="$dialog">
+                                                    <flux:button type="button" variant="ghost" :aria-label="$operation.' '.$title" class="text-red-700 dark:text-red-300">{{ $operation }}</flux:button>
+                                                </flux:modal.trigger>
+                                                <flux:modal :name="$dialog" class="w-full max-w-md text-start">
+                                                    <form method="POST" action="{{ route('master.remove', [$section, $row->id, ...$base]) }}" class="space-y-4">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <flux:heading size="lg">{{ $operation }} {{ $title }}?</flux:heading>
+                                                        <flux:text>{{ $section === 'members'
+                                                            ? 'Siswa dikeluarkan dari daftar aktif. Riwayat izin tetap tersimpan.'
+                                                            : 'Data akan dihapus permanen bila tidak terhubung dengan data lain atau riwayat.' }}</flux:text>
+                                                        <div class="flex flex-wrap justify-end gap-2">
+                                                            <flux:modal.close><flux:button type="button">Batal</flux:button></flux:modal.close>
+                                                            <flux:button type="submit" variant="danger">{{ $operation.' '.$entity }}</flux:button>
+                                                        </div>
+                                                    </form>
+                                                </flux:modal>
+                                            @endunless
+                                        </div>
                                     @endif
                                 </td>
                             </tr>

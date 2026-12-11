@@ -71,6 +71,42 @@ Untuk mengganti nama atau menambah pos, masuk sebagai Super Admin lalu buka **St
 - Membuat [README.md](README.md) sebagai panduan GitHub. Isinya mencakup alur RFID, peran, instalasi dan demo lokal, pengujian, deploy awal, update melalui Git, dan struktur proyek.
 - Memeriksa tautan lokal, perintah bootstrap Super Admin, dan persyaratan platform terhadap dependensi terpasang. Suite PHPUnit mencatat 47 tes lulus dan dua tes dilewati. Panduan hosting belum dijalankan pada server produksi.
 
+### 1 Desember 2026 — Skill audit UI Unslop
+
+- Memasang Unslop dari `heydamir/unslop` ke `.agents/skills/unslop/` khusus workspace AppIzin. Memverifikasi `SKILL.md` dan file pendukung tersedia. Gunakan `$unslop` untuk audit UI dari Codex.
+- Folder `.agents/` diabaikan Git. Pemasangan ini berlaku pada salinan lokal proyek dan belum diuji lewat audit UI.
+
+### 1 Desember 2026 — Penyempurnaan alur kerja setelah audit Unslop
+
+- Meringkas dashboard Super Admin dengan status Siap keluar dan Siswa di luar sebagai informasi utama. Jumlah izin hari ini dan siswa aktif tampil dalam baris yang lebih padat. Pintasan data yang berulang di dashboard dihapus karena sudah tersedia di sidebar.
+- Menampilkan identitas siswa dan langkah berikutnya segera setelah scan. Panel stasiun dan UID diganti nama stasiun ringkas saat keputusan masih tertunda. Tombol gerbang mengikuti tahap izin dengan label Catat keluar atau Catat kembali. Tab antrean bernama Siap keluar. Aksen layar petugas memakai hijau AppIzin.
+- Build dan PHPUnit berhasil dengan 47 tes lulus. Uji browser pada SQLite demo sementara memverifikasi transaksi keluar dan kembali, kolom scan yang muncul lagi, serta form izin dan tombol keputusan yang terlihat di viewport 390 × 844. Dashboard diperiksa di desktop 1280 piksel. Reader fisik belum diuji pada revisi ini.
+
+### 1 Desember 2026 — Aksi hapus di tabel administrasi
+
+- Menambahkan aksi Arsipkan di tabel Siswa dan Hapus di tabel Asrama, Kartu RFID, Stasiun, Jenis izin, dan Pengguna. Setiap aksi meminta konfirmasi. Arsip siswa memakai alur lama dan mempertahankan riwayat. Penghapusan data master yang masih dirujuk ditolak dengan pesan, dan penghapusan berhasil dicatat ke audit log.
+- Rute hapus memeriksa akses administrasi. Akun sendiri, akun Super Admin, dan audit log dilindungi. Build berhasil dan 50 tes lulus, termasuk arsip siswa, data masih terhubung, dan proteksi akun. Dialog belum diuji lewat browser pada revisi ini.
+
+### 3 Desember 2026 — Instalasi Graphify
+
+- Memasang Graphify 0.9.125 dari paket resmi `graphifyy` pada venv Python 3.11 lokal proyek. Installer resmi memasang skill Codex di `.codex/skills/graphify/`. `AGENTS.md` mencatat cara menjalankan CLI lokal dan batas masukan saat membuat graph.
+- Memverifikasi versi CLI, skill, dan konfigurasi Laravel Boost yang tetap tersedia. Venv dan hasil graph diabaikan Git. Graph awal belum dibuat.
+
+### 4 Desember 2026 — Peta kode Graphify
+
+- Menyelesaikan graph AST lokal AppIzin dengan 555 simpul, 734 relasi, dan 84 komunitas. Hasilnya tersedia di `graphify-out/graph.html`, `graphify-out/graph.json`, dan `graphify-out/GRAPH_REPORT.md`.
+- Verifikasi kueri menemukan `PermitDesk` dan metode scan, penerbitan, serta keputusan izin. Sumber sensitif, dependensi, aset build, dan data runtime dikecualikan. Dokumen belum dipetakan secara semantik.
+
+### 11 Desember 2026 — Konfigurasi Docker dan file lokal
+
+- Memindahkan password Compose ke variabel Docker di `.env`, termasuk kredensial untuk healthcheck MySQL. `.env.example` menyediakan nama variabel tanpa nilai. Pengaturan database Laravel di luar Compose tetap memakai variabel sebelumnya.
+- Menambahkan `dump.sql` dan `bootstrap/app.php.bak` ke `.gitignore`. Validasi Compose, pemeriksaan ignore Git, dan `git diff --check` berhasil. Container tidak direstart.
+
+### 11 Desember 2026 — Persiapan commit GitHub
+
+- Memeriksa perubahan UI, aksi arsip dan hapus, Docker, serta aset Vite untuk rilis. PHPUnit mencatat 50 tes lulus dan dua dilewati. Validasi Compose dan pemeriksaan manifest Vite berhasil.
+- Perubahan lokal trust proxy di `bootstrap/app.php` dikecualikan dari commit karena topologi hosting belum diverifikasi.
+
 ## Peta kode
 
 | Area | Lokasi |

@@ -123,7 +123,7 @@ new class extends Component {
 
 <div class="izin-page" @if (in_array($mode, ['ready', 'outside'])) wire:poll.visible.3s @endif>
     <header>
-        <h1>{{ match ($mode) { 'ready' => 'Izin Keluar', 'outside' => 'Sedang di Luar', 'mine' => 'Izin Saya', default => 'Daftar Izin' } }}</h1>
+        <h1>{{ match ($mode) { 'ready' => 'Siap keluar', 'outside' => 'Sedang di luar', 'mine' => 'Izin Saya', default => 'Daftar Izin' } }}</h1>
     </header>
     @if ($mode !== 'mine')
         <div class="izin-panel space-y-4">
@@ -177,7 +177,7 @@ new class extends Component {
                     </div>
                     <flux:badge :color="match ($state) { 'overdue' => 'red', 'out' => 'amber', 'ready' => 'blue', 'returned' => 'green', default => 'zinc' }">{{ PermitDesk::LABELS[$state] }}</flux:badge>
                 </div>
-                <p class="text-sm font-medium">Kembali sebelum akhir {{ \Carbon\CarbonImmutable::parse($permit->return_due_date)->locale('id')->translatedFormat('j F Y') }}</p>
+                <p class="text-sm font-medium">Batas kembali {{ \Carbon\CarbonImmutable::parse($permit->return_due_date)->locale('id')->translatedFormat('j F Y') }}</p>
                 @if ($permit->returned_at && \Carbon\CarbonImmutable::parse($permit->returned_at, 'UTC')->setTimezone(config('permissions.timezone'))->toDateString() > $permit->return_due_date)
                     <p class="izin-error">Kembali terlambat</p>
                 @endif

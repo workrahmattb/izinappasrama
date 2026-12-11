@@ -105,7 +105,7 @@ new class extends Component {
                     ->leftJoin('leave_permits as p', 'p.id', '=', 's.leave_permit_id')
                     ->leftJoin('leave_types as t', 't.id', '=', 'p.leave_type_id')
                     ->where('s.id', $this->scanId)->where('s.created_by', auth()->id())
-                    ->first(['m.id', 'm.name', 'm.class_name', 'm.photo_path', 'd.name as dorm', 's.context', 's.scanned_at', 't.name as type', 'p.return_due_date'])
+                    ->first(['m.id', 'm.name', 'm.class_name', 'm.photo_path', 'd.name as dorm', 's.context', 't.name as type', 'p.return_due_date'])
                 : null,
         ]);
     }
@@ -125,26 +125,10 @@ new class extends Component {
         <flux:button type="button" x-on:click="enableSound()" x-bind:aria-pressed="sound"><span x-text="sound ? 'Suara aktif' : 'Aktifkan suara'">Aktifkan suara</span></flux:button>
     </header>
 
-    <div class="izin-panel space-y-5">
-        <flux:select label="Stasiun" wire:model="stationId" x-on:change="setStation($event.target.value)" x-bind:disabled="$wire.result === 'pending'">
-            <option value="0">Pilih stasiun</option>
-            @foreach ($stations as $station)
-                <option value="{{ $station->id }}">{{ $station->name }}{{ $station->location ? ' · '.$station->location : '' }}</option>
-            @endforeach
-        </flux:select>
-        <form x-on:submit.prevent="submitScan()" class="space-y-2">
-            <label for="scan-uid" class="block font-medium">Pindai kartu RFID</label>
-            <div class="flex min-w-0 items-center gap-2">
-                <input id="scan-uid" x-ref="uid" x-model="uid" maxlength="64" autocomplete="off" x-bind:inputmode="matchMedia('(pointer: fine)').matches ? 'none' : 'text'"
-                x-bind:readonly="$wire.result === 'pending' || busy" class="izin-input min-w-0" placeholder="Masukkan UID">
-                <flux:button type="submit" x-bind:disabled="$wire.result === 'pending' || busy || !uid.trim()" aria-label="Pindai kartu">Scan</flux:button>
-            </div>
-            <p class="izin-muted" role="status" x-text="$wire.result === 'pending' ? 'Selesaikan scan ini terlebih dahulu.' : ($wire.stationId ? 'Siap menerima scan' : 'Pilih stasiun untuk mulai')"></p>
-            @error('uid') <p role="alert" class="izin-error">{{ $message }}</p> @enderror
-        </form>
-    </div>
-
     @php
+        $pending = $result === 'pending' && $student;
+        $returning = $student?->context === 'gate_in';
+        $stationName = $stations->firstWhere('id', $stationId)?->name;
         $messages = [
             'issued' => 'Izin tersimpan · Siap keluar', 'accepted' => ($student?->context === 'gate_in' ? 'Siswa sudah kembali' : 'Siswa sudah keluar'),
             'guard_rejected' => 'Penolakan tercatat', 'unknown' => 'Kartu tidak dikenal', 'lost' => 'Kartu dilaporkan hilang',
@@ -166,21 +150,26 @@ new class extends Component {
     @error('scan') <p role="alert" class="izin-error">{{ $message }}</p> @enderror
 
     @if ($student)
-        <section class="izin-panel space-y-5">
+        <section wire:key="scanned-student" class="izin-panel space-y-4" aria-labelledby="scanned-student-name">
+            @if ($pending)
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-zinc-200 pb-3 dark:border-zinc-700">
+                    <p class="text-sm font-semibold text-accent-content">{{ $desk === 'gate' ? ($returning ? 'Konfirmasi kembali' : 'Konfirmasi keluar') : 'Izin baru' }}</p>
+                    @if ($stationName)
+                        <p class="izin-muted">{{ $stationName }}</p>
+                    @endif
+                </div>
+            @endif
             <div class="flex flex-wrap items-center gap-4">
                 @if ($student->photo_path)
-                    <img src="{{ route('members.photo', $student->id) }}" alt="Foto {{ $student->name }}" class="size-24 shrink-0 rounded-2xl object-cover">
+                    <img src="{{ route('members.photo', $student->id) }}" alt="Foto {{ $student->name }}" class="size-16 shrink-0 rounded-xl object-cover">
                 @else
-                    <div class="grid size-24 shrink-0 place-items-center rounded-2xl bg-zinc-100 text-sm text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">Foto belum ada</div>
+                    <div class="grid size-16 shrink-0 place-items-center rounded-xl bg-zinc-100 p-1 text-center text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">Foto belum ada</div>
                 @endif
                 <div class="min-w-0 flex-1">
-                    <h2 class="break-words text-2xl font-semibold">{{ $student->name }}</h2>
+                    <h2 id="scanned-student-name" class="wrap-anywhere text-xl font-semibold">{{ $student->name }}</h2>
                     <p class="izin-muted mt-1">{{ $student->dorm }}{{ $student->class_name ? ' · '.$student->class_name : '' }}</p>
                     @if ($student->type)
                         <p class="mt-3 font-medium">{{ $student->type }} · Kembali {{ \Carbon\CarbonImmutable::parse($student->return_due_date)->locale('id')->translatedFormat('j F Y') }}</p>
-                    @endif
-                    @if ($result === 'pending')
-                        <p class="izin-muted mt-2">{{ $desk === 'gate' ? ($student->context === 'gate_in' ? 'Konfirmasi kembali' : 'Konfirmasi keluar') : \Carbon\CarbonImmutable::parse($student->scanned_at, 'UTC')->setTimezone(config('permissions.timezone'))->format('d/m/Y H:i').' WIB' }}</p>
                     @endif
                 </div>
             </div>
@@ -204,7 +193,7 @@ new class extends Component {
                 </form>
             @elseif ($result === 'pending')
                 <div class="grid grid-cols-2 gap-2" x-show="!rejecting">
-                    <flux:button type="button" variant="primary" x-ref="accept" wire:click="decide(true)" wire:loading.attr="disabled">Terima</flux:button>
+                    <flux:button type="button" variant="primary" x-ref="accept" wire:click="decide(true)" wire:loading.attr="disabled">{{ $returning ? 'Catat kembali' : 'Catat keluar' }}</flux:button>
                     <flux:button type="button" x-on:click="rejecting = true; $nextTick(() => $refs.reason.focus())">Tolak</flux:button>
                 </div>
                 <form wire:submit="decide(false)" x-show="rejecting" x-cloak class="space-y-4">
@@ -217,4 +206,24 @@ new class extends Component {
             @endif
         </section>
     @endif
+    @unless ($pending)
+        <div wire:key="scanner-controls" class="izin-panel space-y-4">
+            <flux:select label="Stasiun" wire:model="stationId" x-on:change="setStation($event.target.value)">
+                <option value="0">Pilih stasiun</option>
+                @foreach ($stations as $station)
+                    <option value="{{ $station->id }}">{{ $station->name }}{{ $station->location ? ' · '.$station->location : '' }}</option>
+                @endforeach
+            </flux:select>
+            <form x-on:submit.prevent="submitScan()" class="space-y-2">
+                <label for="scan-uid" class="block font-medium">Pindai kartu RFID</label>
+                <div class="flex min-w-0 items-center gap-2">
+                    <input id="scan-uid" x-ref="uid" x-model="uid" maxlength="64" autocomplete="off" x-bind:inputmode="matchMedia('(pointer: fine)').matches ? 'none' : 'text'"
+                    x-bind:readonly="busy" class="izin-input min-w-0" placeholder="Masukkan UID">
+                    <flux:button type="submit" x-bind:disabled="busy || !uid.trim()" aria-label="Pindai kartu">Scan</flux:button>
+                </div>
+                <p class="izin-muted" role="status" x-text="$wire.stationId ? 'Siap menerima scan' : 'Pilih stasiun untuk mulai'"></p>
+                @error('uid') <p role="alert" class="izin-error">{{ $message }}</p> @enderror
+            </form>
+        </div>
+    @endunless
 </div>

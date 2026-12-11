@@ -164,10 +164,6 @@ select:focus[data-flux-control] {
     @apply bg-blue-100 dark:bg-blue-950;
 }
 
-.operations-shell .izin-panel {
-    @apply rounded-3xl;
-}
-
 .operations-shell :is(a, button, input, select, summary, textarea) {
     scroll-margin-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
@@ -270,4 +266,28 @@ select:focus[data-flux-control] {
 
 .dark .admin-shell [data-flux-sidebar] {
     background-color: #161d19;
+}
+
+.operations-theme {
+    --color-accent: #17634b;
+    --color-accent-content: #17634b;
+    --color-accent-foreground: white;
+}
+
+.dark .operations-theme {
+    --color-accent: #8ad2b3;
+    --color-accent-content: #8ad2b3;
+    --color-accent-foreground: #10251d;
+}
+
+.operations-theme .operations-tab[aria-current='page'] .operations-tab-icon {
+    @apply bg-emerald-100 dark:bg-emerald-950;
+}
+
+.operations-shell .izin-panel {
+    @apply rounded-2xl;
+}
+
+.admin-summary-row {
+    @apply flex min-h-12 items-center gap-3 px-4 py-3 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-5 dark:hover:bg-zinc-800;
 }
