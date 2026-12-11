@@ -7,7 +7,7 @@ Dibangun dengan **Laravel 13**, **Livewire 4**, **Flux UI 2**, **Fortify**, dan 
 ## Alur penggunaan
 
 1. **Admin Perizinan** memilih stasiun, memindai kartu atau mengetik UID, lalu menentukan jenis izin dan tanggal kembali.
-2. **Satpam** memindai kartu di gerbang dan menekan **Catat keluar** atau **Catat kembali** sesuai tahap izin. Penolakan memerlukan alasan.
+2. **Satpam** memindai kartu di gerbang dan menekan **Catat keluar** saat siswa berangkat. Penolakan memerlukan alasan. Saat siswa kembali, tap kartu langsung mencatat waktu masuk.
 3. **Siswa** dapat masuk untuk melihat riwayat izinnya sendiri. Izin yang tidak dipakai dapat kedaluwarsa, dan siswa yang melewati batas kembali ditandai terlambat.
 
 | Peran | Akses utama |

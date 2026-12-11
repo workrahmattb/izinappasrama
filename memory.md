@@ -2,7 +2,7 @@
 
 ## Konteks proyek
 
-AppIzin mengelola izin keluar siswa asrama. Petugas perizinan memindai kartu siswa dan membuat izin. Satpam memindai kartu di gerbang lalu mengambil keputusan untuk mencatat keluar atau kembali. Rilis pertama mengikuti fase 0–3 PRD *Sistem Perizinan Keluar Siswa Berbasis Kartu RFID* v1.1, 23 November 2026. Salinan PRD yang diberikan berada di folder Downloads pengguna. Catatan ini merekam keputusan dan riwayat proyek. Periksa kode dan tes untuk perilaku terkini.
+AppIzin mengelola izin keluar siswa asrama. Petugas perizinan memindai kartu siswa dan membuat izin. Satpam mengonfirmasi keberangkatan siswa di gerbang. Saat siswa kembali, tap kartu langsung mencatat waktu masuk. Rilis pertama mengikuti fase 0–3 PRD *Sistem Perizinan Keluar Siswa Berbasis Kartu RFID* v1.1, 23 November 2026. Salinan PRD yang diberikan berada di folder Downloads pengguna. Catatan ini merekam keputusan dan riwayat proyek. Periksa kode dan tes untuk perilaku terkini.
 
 Stack yang diperiksa pada 29 November 2026: Laravel 13.44.1, Livewire 4.4.10, Flux UI 2.22.0, Fortify 1.44.0, Laravel Boost 2.10.4, Blade, Alpine, Tailwind, dan Vite. Database pengembangan menggunakan MySQL lokal. Tes fitur menggunakan SQLite in-memory.
 
@@ -106,6 +106,54 @@ Untuk mengganti nama atau menambah pos, masuk sebagai Super Admin lalu buka **St
 
 - Memeriksa perubahan UI, aksi arsip dan hapus, Docker, serta aset Vite untuk rilis. PHPUnit mencatat 50 tes lulus dan dua dilewati. Validasi Compose dan pemeriksaan manifest Vite berhasil.
 - Perubahan lokal trust proxy di `bootstrap/app.php` dikecualikan dari commit karena topologi hosting belum diverifikasi.
+
+### 11 Desember 2026 — Data Master Guru
+
+- Menambahkan menu Guru untuk Admin dan Super Admin dengan nama, NIP unik opsional, email opsional, dan status aktif. Mendukung pencarian nama atau NIP, tambah, edit, dan hapus dengan audit log.
+- Migrasi MySQL lokal berhasil. PHPUnit mencatat 51 tes lulus dan dua dilewati. Fitur belum dipush atau diterapkan di hosting.
+
+### 11 Desember 2026 — RFID guru di gerbang
+
+- Kartu RFID memakai UID unik dengan tepat satu pemilik, siswa atau guru. Tap guru aktif di pos Satpam mencatat keluar pada tap pertama, masuk pada tap sah berikutnya, lalu bergantian. Tap berulang dalam cooldown tidak membalik status, termasuk jika memakai kartu atau pos lain. Alur persetujuan siswa tetap berlaku.
+- Log menyimpan guru, kartu, stasiun, petugas, arah, dan waktu tap. Build frontend dan migrasi MySQL lokal berhasil. PHPUnit mencatat 52 tes lulus dan dua dilewati. Reader fisik dan hosting belum diuji.
+
+### Pendaftaran kartu guru dan siswa terpisah
+
+- Halaman Kartu RFID menyediakan tombol Daftarkan kartu siswa dan Daftarkan kartu guru. Form tampil di atas tabel yang sama dan hanya menampilkan pemilih sesuai jenis pemilik. Form edit mengikuti pemilik kartu yang sudah tersimpan.
+- Build frontend berhasil dan 52 tes lulus. Tampilan belum diperiksa langsung di browser.
+
+### 11 Desember 2026 — Penyederhanaan halaman Kartu RFID
+
+- Daftar kartu tampil dengan satu aksi Daftarkan kartu. Formulir memakai panel selebar tabel, dengan pilihan Siswa dan Guru melalui navigasi Livewire. UID, pemilik, dan status sejajar di layar lebar dan tersusun vertikal di layar kecil.
+- Build Vite berhasil, 52 tes PHPUnit lulus dan dua dilewati, serta pemeriksaan diff bersih. Tampilan belum diperiksa langsung di browser.
+
+### 11 Desember 2026 — Posisi pilihan pemilik RFID
+
+- Pilihan Siswa dan Guru dipindahkan ke kiri atas, tepat di bawah judul Pendaftaran kartu pada desktop dan HP. Build Vite berhasil. Tampilan belum diperiksa di browser.
+
+### 11 Desember 2026 — Uji browser Kartu RFID
+
+- Chrome dengan database demo terpisah memverifikasi pilihan Siswa → Guru → Siswa pada desktop 1440 × 900 dan emulasi HP 390 × 844. Navigasi Livewire mempertahankan halaman, kolom pemilik sesuai, pilihan berada di kiri atas dan tidak ada gulir horizontal. Uji ini tidak menyimpan kartu.
+
+### 11 Desember 2026 — Tampilan tempel kartu di gerbang
+
+- Scan Gerbang memakai panel Tempelkan kartu dan status pembacaan. Input penerima UID tersembunyi dan menerima keluaran reader mode keyboard yang diakhiri Enter. Stasiun dan hasil scan tetap ditampilkan.
+- Build Vite berhasil, 52 tes PHPUnit lulus dan dua dilewati. Simulasi input UID dan event Enter di Chrome pada desktop 1440 × 900 dan HP 390 × 844 berhasil memproses scan lalu mengembalikan fokus ke pembaca. Reader fisik belum diuji.
+
+### 11 Desember 2026 — Pos otomatis di Scan Gerbang
+
+- Dropdown stasiun di Scan Gerbang dihapus. Halaman memilih pos satpam aktif dengan ID terkecil saat dibuka dan menampilkan status jika tidak ada pos aktif. Pemilihan stasiun di meja perizinan tetap tersedia.
+- Build Vite dan Pint berhasil. Seluruh 13 tes PermitDesk lulus, termasuk pemindaian gerbang tanpa memilih stasiun secara manual.
+
+### 11 Desember 2026 — Tempel kartu untuk Admin Perizinan
+
+- Buat Izin Keluar dan Scan Gerbang menggunakan panel Tempelkan kartu yang sama. Aplikasi memilih stasiun aktif dengan ID terkecil sesuai jenis halaman. Formulir izin tetap tersedia setelah kartu siswa terbaca.
+- Build Vite dan Pint berhasil. Hasil PHPUnit 52 lulus dan dua dilewati, termasuk pemindaian di kedua meja dan penerbitan izin. Tampilan Admin Perizinan belum diperiksa ulang di browser.
+
+### 11 Desember 2026 — Siswa kembali otomatis lewat RFID
+
+- Tap kartu aktif di gerbang langsung menutup izin siswa berstatus keluar atau terlambat. Waktu kembali, petugas, stasiun, log scan, dan audit disimpan dalam satu transaksi. Keberangkatan tetap dikonfirmasi satpam.
+- Pint berhasil. PHPUnit mencatat 52 lulus dan dua dilewati. Tes memverifikasi status kembali, daftar Di Luar, log scan, dan perlindungan tap duplikat. Reader fisik belum diperiksa.
 
 ## Peta kode
 

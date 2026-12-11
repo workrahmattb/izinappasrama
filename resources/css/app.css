@@ -106,7 +106,7 @@ select:focus[data-flux-control] {
     @apply rounded-2xl bg-red-50 p-4 font-semibold text-red-800 dark:bg-red-950 dark:text-red-100;
 }
 
-.izin-feedback:is([data-result=issued], [data-result=accepted]) {
+.izin-feedback:is([data-result=issued], [data-result=accepted], [data-result=teacher_out], [data-result=teacher_in]) {
     @apply bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-100;
 }
 

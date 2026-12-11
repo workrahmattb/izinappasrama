@@ -1,6 +1,7 @@
 @php
     [$entity, $identity, $columns, $hint] = match ($section) {
         'members' => ['siswa', 'Nama siswa', ['NIS', 'Asrama', 'Status'], 'Nama atau NIS'],
+        'teachers' => ['guru', 'Nama guru', ['NIP', 'Email', 'Status'], 'Nama atau NIP'],
         'dorms' => ['asrama', 'Nama asrama', ['Catatan'], 'Nama asrama'],
         'cards' => ['kartu RFID', 'UID kartu', ['Pemilik', 'Status'], 'UID kartu'],
         'stations' => ['stasiun', 'Nama stasiun', ['Tipe', 'Terakhir aktif', 'Status'], 'Nama stasiun'],
@@ -12,20 +13,31 @@
     $indexUrl = route('master.index', [$section, ...$base]);
     $createUrl = route('master.index', [$section, ...$base, 'create' => 1]);
     $showForm = $fields && ($editing || request()->boolean('create') || $errors->any() && old() !== []);
-    $createLabel = $section === 'cards' ? 'Daftarkan kartu' : 'Tambah '.$entity;
+    $cardOwner = $section === 'cards'
+        ? (($editing ? $editing->teacher_id : request()->query('owner') === 'teacher') ? 'teacher_id' : 'member_id')
+        : null;
+    $cardOwnerLabel = $cardOwner === 'teacher_id' ? 'guru' : 'siswa';
+    $createLabel = $section === 'cards' ? 'Daftarkan kartu '.$cardOwnerLabel : 'Tambah '.$entity;
 @endphp
 
 <x-layouts::app :title="$sections[$section]">
     <div class="admin-workspace">
-        @if ($showForm)
+        @if ($showForm && ($section !== 'cards' || $editing))
             @include('master.form')
         @else
             <header class="admin-page-heading">
                 <div class="min-w-0">
                     <h1>{{ $sections[$section] }}</h1>
-                    <p>{{ number_format($rows->total(), 0, ',', '.') }} {{ filled($search) ? 'hasil pencarian' : ($section === 'audit_logs' ? 'aktivitas' : 'data') }}</p>
+                    <p>{{ number_format($rows->total(), 0, ',', '.') }} {{ filled($search) ? 'hasil pencarian' : match ($section) { 'audit_logs' => 'aktivitas', 'cards' => 'kartu terdaftar', default => 'data' } }}</p>
                 </div>
-                @if ($fields)
+                @if ($section === 'cards')
+                    @unless ($showForm)
+                        <flux:button :href="route('master.index', [$section, ...$base, 'create' => 1, 'owner' => 'student'])"
+                            variant="primary" wire:navigate icon="plus">
+                            Daftarkan kartu
+                        </flux:button>
+                    @endunless
+                @elseif ($fields)
                     <flux:button :href="$createUrl" wire:navigate variant="primary" icon="plus">{{ $createLabel }}</flux:button>
                 @endif
             </header>
@@ -35,7 +47,9 @@
                     <flux:icon.check-circle variant="mini" aria-hidden="true" /> {{ session('status') }}
                 </div>
             @endif
-            @if ($errors->any())
+            @if ($section === 'cards' && $showForm)
+                @include('master.form', ['inlineCardRegistration' => true])
+            @elseif ($errors->any())
                 <p class="admin-message text-red-700 dark:text-red-300" role="alert">{{ $errors->first() }}</p>
             @endif
 
@@ -65,14 +79,17 @@
                             @php
                                 $title = $row->name ?? $row->uid ?? $row->action;
                                 $status = match ($section) {
-                                    'members', 'stations', 'leave_types' => $row->is_active ? 'Aktif' : 'Nonaktif',
+                                    'members', 'teachers', 'stations', 'leave_types' => $row->is_active ? 'Aktif' : 'Nonaktif',
                                     'cards' => $fields['status'][2][$row->status],
                                     default => null,
                                 };
                                 $details = match ($section) {
                                     'members' => [$row->member_code, $fields['dorm_id'][2][$row->dorm_id] ?? '—'],
+                                    'teachers' => [$row->employee_code, $row->email],
                                     'dorms' => [$row->notes],
-                                    'cards' => [$fields['member_id'][2][$row->member_id] ?? 'Siswa diarsipkan'],
+                                    'cards' => [$row->teacher_id
+                                        ? ($fields['teacher_id'][2][$row->teacher_id] ?? 'Guru').' · Guru'
+                                        : ($fields['member_id'][2][$row->member_id] ?? 'Siswa diarsipkan').' · Siswa'],
                                     'stations' => [
                                         $fields['type'][2][$row->type],
                                         $row->last_seen_at ? \Carbon\CarbonImmutable::parse($row->last_seen_at, 'UTC')->setTimezone(config('permissions.timezone'))->format('d/m/Y H:i').' WIB' : 'Belum terlihat',

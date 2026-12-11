@@ -8,18 +8,11 @@ document.addEventListener('alpine:init', () => {
         ignoreScanEnter: false,
 
         init() {
-            const station = Number(localStorage.getItem('izin.station.' + desk));
-            if (station > 0) this.$wire.$set('stationId', station, false);
-            this.$nextTick(() => this.focusScanner());
-        },
-
-        setStation(value) {
-            localStorage.setItem('izin.station.' + desk, value);
             this.$nextTick(() => this.focusScanner());
         },
 
         focusScanner() {
-            if (this.$wire.stationId && this.$wire.result !== 'pending' && !this.busy && matchMedia('(pointer: fine)').matches) {
+            if (this.$wire.stationId && this.$wire.result !== 'pending' && !this.busy) {
                 this.$refs.uid?.focus({ preventScroll: true });
             }
         },
@@ -78,7 +71,7 @@ document.addEventListener('alpine:init', () => {
             const oscillator = this.audio.createOscillator();
             const volume = this.audio.createGain();
             const start = this.audio.currentTime;
-            oscillator.frequency.value = ['issued', 'accepted'].includes(result) ? 760 : result === 'duplicate' ? 440 : 240;
+            oscillator.frequency.value = ['issued', 'accepted', 'teacher_out', 'teacher_in'].includes(result) ? 760 : result === 'duplicate' ? 440 : 240;
             volume.gain.setValueAtTime(0.14, start);
             volume.gain.exponentialRampToValueAtTime(0.001, start + 0.23);
             oscillator.connect(volume).connect(this.audio.destination);

@@ -13,6 +13,7 @@
         ],
         'Data master' => [
             ['master.index', $master['members'], 'academic-cap', 'members'],
+            ['master.index', $master['teachers'], 'identification', 'teachers'],
             ['master.index', $master['dorms'], 'building-office', 'dorms'],
             ['master.index', $master['cards'], 'credit-card', 'cards'],
             ['master.index', $master['stations'], 'map-pin', 'stations'],

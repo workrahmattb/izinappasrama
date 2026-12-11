@@ -30,13 +30,14 @@ class PermitDeskTest extends TestCase
         $this->gate = DB::table('stations')->insertGetId(['name' => 'Gerbang utama', 'type' => 'gate']);
     }
 
-    public function test_two_desks_require_confirmation_for_exit_and_return(): void
+    public function test_student_exit_requires_confirmation_and_return_is_automatic(): void
     {
         $due = now('Asia/Jakarta')->toDateString();
         $this->actingAs(User::factory()->create(['role' => 'permission_admin']));
         $this->get(route('permits.create'))->assertOk();
         Livewire::test('pages::permits.scan')
-            ->set('stationId', $this->permission)
+            ->assertSet('stationId', $this->permission)
+            ->assertSee('Tempelkan kartu')->assertDontSee('Masukkan UID')->assertDontSee('Pilih stasiun')
             ->call('scan', '00001234')
             ->assertSet('result', 'pending')
             ->assertSee('Asrama Merapi')
@@ -49,8 +50,8 @@ class PermitDeskTest extends TestCase
         $this->assertDatabaseHas('leave_permits', ['member_id' => $this->member, 'status' => 'ready']);
         $this->actingAs(User::factory()->create(['role' => 'guard']));
         $this->get(route('permits.ready'))->assertOk()->assertSee('Budi')->assertSee('Asrama Merapi');
-        $this->get(route('permits.gate'))->assertOk()->assertSee('Scan Gerbang');
-        $gate = Livewire::test('pages::permits.scan', ['desk' => 'gate'])->set('stationId', $this->gate)
+        $this->get(route('permits.gate'))->assertOk()->assertSee('Scan Gerbang')->assertDontSee('Pilih stasiun');
+        $gate = Livewire::test('pages::permits.scan', ['desk' => 'gate'])->assertSet('stationId', $this->gate)
             ->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi keluar')->assertSee('Catat keluar')->assertDontSee('Masukkan UID');
         $this->assertDatabaseHas('leave_permits', ['status' => 'ready', 'exited_at' => null]);
 
@@ -67,9 +68,18 @@ class PermitDeskTest extends TestCase
         $this->assertDatabaseHas('leave_permits', ['status' => 'overdue']);
         $this->get(route('permits.outside'))->assertOk()->assertSee('Terlambat');
 
-        $gate->call('scan', '00001234')->assertSet('result', 'pending')->assertSee('Konfirmasi kembali')->assertSee('Catat kembali')
-            ->call('decide', true)->assertSet('result', 'accepted');
-        $this->assertDatabaseHas('leave_permits', ['status' => 'returned']);
+        $gate->call('scan', '00001234')->assertSet('result', 'accepted')
+            ->assertSee('Siswa sudah kembali')->assertDontSee('Catat kembali');
+        $this->assertDatabaseHas('leave_permits', [
+            'status' => 'returned',
+            'returned_at' => now()->toDateTimeString(),
+            'return_by' => auth()->id(),
+            'return_station_id' => $this->gate,
+        ]);
+        $this->assertDatabaseHas('scan_logs', ['context' => 'gate_in', 'result' => 'accepted', 'decided_at' => now()->toDateTimeString()]);
+        $this->get(route('permits.outside'))->assertOk()->assertDontSee('Budi');
+        $gate->call('scan', '00001234')->assertSet('result', 'duplicate');
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'returned')->count());
     }
 
     public function test_guard_cannot_issue_or_manage_data_and_no_permit_is_logged(): void
@@ -230,5 +240,52 @@ class PermitDeskTest extends TestCase
         $this->delete(route('master.remove', ['members', $this->member]))
             ->assertRedirect(route('master.index', 'members'));
         $this->assertNotNull(DB::table('members')->where('id', $this->member)->value('deleted_at'));
+    }
+
+    public function test_admin_can_manage_teacher_master_data(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
+        $list = route('master.index', 'teachers');
+        $data = ['name' => 'Guru Uji', 'employee_code' => 'G-001', 'email' => 'guru@example.test', 'is_active' => 1];
+
+        $this->get($list)->assertOk()->assertSee('Tambah guru');
+        $this->post(route('master.save', 'teachers'), $data)->assertRedirect($list)->assertSessionHasNoErrors();
+        $id = DB::table('teachers')->where('employee_code', 'G-001')->value('id');
+        $this->get(route('master.index', ['teachers', 'q' => 'G-001']))->assertOk()->assertSee('Guru Uji');
+        $this->post(route('master.save', ['teachers', $id]), [...$data, 'is_active' => 0])
+            ->assertRedirect($list)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('teachers', ['id' => $id, 'is_active' => false]);
+        $this->delete(route('master.remove', ['teachers', $id]))->assertRedirect($list);
+        $this->assertDatabaseMissing('teachers', ['id' => $id]);
+        $this->assertDatabaseHas('audit_logs', ['auditable_type' => 'teachers', 'auditable_id' => $id, 'action' => 'deleted']);
+        $this->actingAs(User::factory()->create(['role' => 'guard']))->get($list)->assertForbidden();
+    }
+
+    public function test_teacher_card_alternates_exit_and_entry_without_a_student_permit(): void
+    {
+        config(['permissions.cooldown' => 5]);
+        $teacher = DB::table('teachers')->insertGetId(['name' => 'Guru Tap']);
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
+        $data = ['uid' => '00005678', 'teacher_id' => $teacher, 'status' => 'active'];
+
+        $this->post(route('master.save', 'cards'), [...$data, 'member_id' => $this->member])
+            ->assertSessionHasErrors('member_id');
+        $this->post(route('master.save', 'cards'), $data)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('cards', ['uid' => '00005678', 'teacher_id' => $teacher, 'member_id' => null]);
+
+        $this->actingAs(User::factory()->create(['role' => 'permission_admin']));
+        Livewire::test('pages::permits.scan')->set('stationId', $this->permission)
+            ->call('scan', '00005678')->assertSet('result', 'teacher_gate_only');
+
+        $this->actingAs(User::factory()->create(['role' => 'guard']));
+        $gate = Livewire::test('pages::permits.scan', ['desk' => 'gate'])->set('stationId', $this->gate);
+        $gate->call('scan', '00005678')->assertSet('result', 'teacher_out')->assertSee('Guru Tap')->assertSee('Keluar tercatat');
+        $gate->call('scan', '00005678')->assertSet('result', 'duplicate');
+        $this->travel(6)->seconds();
+        $gate->call('scan', '00005678')->assertSet('result', 'teacher_in')->assertSee('Masuk tercatat');
+
+        $this->assertDatabaseHas('scan_logs', ['teacher_id' => $teacher, 'context' => 'teacher_gate', 'result' => 'teacher_out', 'station_id' => $this->gate]);
+        $this->assertDatabaseHas('scan_logs', ['teacher_id' => $teacher, 'context' => 'teacher_gate', 'result' => 'teacher_in']);
+        $this->assertDatabaseCount('leave_permits', 0);
     }
 }

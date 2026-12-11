@@ -33,6 +33,7 @@ class MasterDataController extends Controller
     public const SECTIONS = [
         'members' => 'Siswa',
         'dorms' => 'Asrama',
+        'teachers' => 'Guru',
         'cards' => 'Kartu RFID',
         'stations' => 'Stasiun',
         'leave_types' => 'Jenis izin',
@@ -48,6 +49,7 @@ class MasterDataController extends Controller
             $term = '%'.$search.'%';
             match ($section) {
                 'members' => $query->where(fn (Builder $q) => $q->whereLike('name', $term)->orWhereLike('member_code', $term)),
+                'teachers' => $query->where(fn (Builder $q) => $q->whereLike('name', $term)->orWhereLike('employee_code', $term)),
                 'cards' => $query->whereLike('uid', $term),
                 'audit_logs' => $query->whereLike('action', $term),
                 'users' => $query->where(fn (Builder $q) => $q->whereLike('name', $term)->orWhereLike('email', $term)),
@@ -89,6 +91,11 @@ class MasterDataController extends Controller
         $photo = $section === 'members' ? $request->file('photo')?->store('student-photos', 'local') : null;
         unset($data['photo']);
 
+        if ($section === 'cards') {
+            $data['member_id'] ??= null;
+            $data['teacher_id'] ??= null;
+        }
+
         if ($section === 'users') {
             abort_if($id === $request->user()->id && $data['role'] !== $request->user()->role, 422, 'Peran administrator sendiri tidak dapat diubah.');
             if ($data['role'] !== 'member') {
@@ -107,7 +114,7 @@ class MasterDataController extends Controller
         if ($photo) {
             $data['photo_path'] = $photo;
         }
-        if (in_array($section, ['members', 'cards', 'stations', 'users'], true)) {
+        if (in_array($section, ['members', 'teachers', 'cards', 'stations', 'users'], true)) {
             $data['updated_at'] = now();
             if (! $id) {
                 $data['created_at'] = now();
@@ -237,9 +244,16 @@ class MasterDataController extends Controller
                 'phone' => 'nullable|string|max:50', 'email' => 'nullable|email|max:255', 'notes' => 'nullable|string|max:255',
                 'is_active' => $active, 'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             ],
+            'teachers' => [
+                'name' => $name,
+                'employee_code' => ['nullable', 'string', 'max:100', Rule::unique('teachers')->ignore($id)],
+                'email' => 'nullable|email|max:255',
+                'is_active' => $active,
+            ],
             'dorms' => ['name' => [...$name, Rule::unique('dorms')->ignore($id)], 'notes' => 'nullable|string|max:255'],
             'cards' => [
-                'member_id' => ['required', $member],
+                'member_id' => ['nullable', 'required_without:teacher_id', 'prohibits:teacher_id', $member],
+                'teacher_id' => ['nullable', 'required_without:member_id', 'prohibits:member_id', Rule::exists('teachers', 'id')],
                 'uid' => ['required', 'regex:/\A[0-9A-F]{1,64}\z/', Rule::unique('cards')->ignore($id)],
                 'status' => 'required|in:active,inactive,lost',
             ],
@@ -274,8 +288,10 @@ class MasterDataController extends Controller
                 'class_name' => ['Kelas'], 'phone' => ['Telepon', 'tel'], 'email' => ['Email', 'email'], 'notes' => ['Catatan'],
                 'photo' => ['Foto siswa', 'file'], 'is_active' => $active,
             ],
+            'teachers' => ['name' => ['Nama guru'], 'employee_code' => ['NIP'], 'email' => ['Email', 'email'], 'is_active' => $active],
             'dorms' => ['name' => ['Nama asrama'], 'notes' => ['Catatan']],
-            'cards' => ['uid' => ['UID kartu', 'rfid'], 'member_id' => ['Siswa', 'select', $members],
+            'cards' => ['uid' => ['UID kartu', 'rfid'], 'member_id' => ['Siswa', 'select', ['' => 'Pilih jika kartu siswa'] + $members],
+                'teacher_id' => ['Guru', 'select', ['' => 'Pilih jika kartu guru'] + DB::table('teachers')->orderBy('name')->pluck('name', 'id')->all()],
                 'status' => ['Status', 'select', ['active' => 'Aktif', 'inactive' => 'Nonaktif', 'lost' => 'Hilang']]],
             'stations' => [
                 'name' => ['Nama stasiun'], 'location' => ['Lokasi'],

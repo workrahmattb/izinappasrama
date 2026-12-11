@@ -38,7 +38,12 @@ class PermitDesk
         return DB::transaction(function () use ($desk, $stationId, $uid) {
             $station = $this->station($desk, $stationId);
             $card = DB::table('cards')->where('uid', $uid)->first();
-            $member = $card ? DB::table('members')->where('id', $card->member_id)->lockForUpdate()->first() : null;
+            $teacher = $card?->teacher_id ? DB::table('teachers')->where('id', $card->teacher_id)->lockForUpdate()->first() : null;
+            $lastTeacherTap = $teacher ? DB::table('scan_logs')->where('teacher_id', $teacher->id)
+                ->whereIn('result', ['teacher_out', 'teacher_in'])->orderByDesc('id')->lockForUpdate()->first() : null;
+            $recentTeacherTap = $lastTeacherTap
+                && CarbonImmutable::parse($lastTeacherTap->scanned_at)->gt(now()->subSeconds(config('permissions.cooldown')));
+            $member = $card?->member_id ? DB::table('members')->where('id', $card->member_id)->lockForUpdate()->first() : null;
             $permit = $member ? $this->activePermit($member->id)->lockForUpdate()->first() : null;
             $duplicate = DB::table('scan_logs')->where('station_id', $stationId)->where('uid', $uid)
                 ->where('result', '!=', 'duplicate')
@@ -49,23 +54,35 @@ class PermitDesk
                 $duplicate => 'duplicate',
                 ! $card => 'unknown',
                 $card->status === 'lost' => 'lost',
-                $card->status !== 'active' || ! $member?->is_active || $member->deleted_at !== null => 'inactive',
+                $card->status !== 'active' => 'inactive',
+                $teacher && ! $teacher->is_active => 'teacher_inactive',
+                $teacher && $desk !== 'gate' => 'teacher_gate_only',
+                $teacher && $recentTeacherTap => 'duplicate',
+                $teacher !== null => $lastTeacherTap?->result === 'teacher_out' ? 'teacher_in' : 'teacher_out',
+                ! $member?->is_active || $member->deleted_at !== null => 'inactive',
                 $desk === 'permission' && $permit !== null => 'active_permit',
                 $desk === 'gate' && $permit === null => 'no_permit',
+                $desk === 'gate' && in_array($permit?->status, ['out', 'overdue'], true) => 'accepted',
                 default => 'pending',
             };
 
             $id = DB::table('scan_logs')->insertGetId([
                 'card_id' => $card?->id,
                 'member_id' => $member?->id,
+                'teacher_id' => $teacher?->id,
                 'station_id' => $stationId,
                 'leave_permit_id' => $permit?->id,
                 'created_by' => auth()->id(),
-                'context' => $desk === 'permission' ? 'permission' : ($permit && $permit->status !== 'ready' ? 'gate_in' : 'gate_out'),
+                'context' => $teacher && $desk === 'gate' ? 'teacher_gate' : ($desk === 'permission' ? 'permission' : ($permit && $permit->status !== 'ready' ? 'gate_in' : 'gate_out')),
                 'uid' => $uid,
                 'result' => $result,
                 'scanned_at' => now(),
             ]);
+
+            if ($result === 'accepted') {
+                $this->returnPermit($permit, $stationId);
+                $this->finishScan($id, 'accepted');
+            }
 
             if ($station->is_active) {
                 DB::table('stations')->where('id', $stationId)->update(['last_seen_at' => now()]);
@@ -139,11 +156,17 @@ class PermitDesk
                 return;
             }
 
-            $changes = $scan->context === 'gate_out'
-                ? ['status' => 'out', 'exited_at' => now(), 'exit_by' => auth()->id(), 'exit_station_id' => $scan->station_id]
-                : ['status' => 'returned', 'returned_at' => now(), 'return_by' => auth()->id(), 'return_station_id' => $scan->station_id];
+            if ($scan->context === 'gate_out') {
+                $this->changePermit($permit, [
+                    'status' => 'out',
+                    'exited_at' => now(),
+                    'exit_by' => auth()->id(),
+                    'exit_station_id' => $scan->station_id,
+                ], 'out');
+            } else {
+                $this->returnPermit($permit, $scan->station_id);
+            }
 
-            $this->changePermit($permit, $changes, $changes['status']);
             $this->finishScan($scan->id, 'accepted');
         }, 3);
     }
@@ -217,6 +240,16 @@ class PermitDesk
     private function finishScan(int $id, string $result, array $extra = []): void
     {
         DB::table('scan_logs')->where('id', $id)->update(['result' => $result, 'decided_at' => now(), ...$extra]);
+    }
+
+    private function returnPermit(stdClass $permit, int $stationId): void
+    {
+        $this->changePermit($permit, [
+            'status' => 'returned',
+            'returned_at' => now(),
+            'return_by' => auth()->id(),
+            'return_station_id' => $stationId,
+        ], 'returned');
     }
 
     /** @param array<string, mixed> $changes */

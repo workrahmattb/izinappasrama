@@ -24,6 +24,12 @@ new class extends Component {
     {
         $this->desk = $desk;
         Gate::authorize($this->desk);
+
+        $this->stationId = (int) DB::table('stations')
+            ->where('type', $this->desk)
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->value('id');
     }
 
     public function heartbeat(): void
@@ -99,6 +105,10 @@ new class extends Component {
         $view->with([
             'stations' => DB::table('stations')->where('type', $this->desk)->where('is_active', true)->orderBy('name')->get(),
             'types' => $this->desk === 'permission' ? DB::table('leave_types')->where('is_active', true)->orderBy('name')->get() : [],
+            'teacherName' => $this->scanId && in_array($this->result, ['teacher_out', 'teacher_in'], true)
+                ? DB::table('scan_logs')->join('teachers', 'teachers.id', '=', 'scan_logs.teacher_id')
+                    ->where('scan_logs.id', $this->scanId)->where('scan_logs.created_by', auth()->id())->value('teachers.name')
+                : null,
             'student' => $this->scanId && in_array($this->result, ['pending', 'issued', 'accepted', 'guard_rejected'], true)
                 ? DB::table('scan_logs as s')->join('members as m', 'm.id', '=', 's.member_id')
                     ->join('dorms as d', 'd.id', '=', 'm.dorm_id')
@@ -130,6 +140,10 @@ new class extends Component {
         $returning = $student?->context === 'gate_in';
         $stationName = $stations->firstWhere('id', $stationId)?->name;
         $messages = [
+            'teacher_out' => $teacherName.' · Keluar tercatat',
+            'teacher_in' => $teacherName.' · Masuk tercatat',
+            'teacher_inactive' => 'Guru nonaktif',
+            'teacher_gate_only' => 'Kartu guru hanya dipakai di pos satpam',
             'issued' => 'Izin tersimpan · Siap keluar', 'accepted' => ($student?->context === 'gate_in' ? 'Siswa sudah kembali' : 'Siswa sudah keluar'),
             'guard_rejected' => 'Penolakan tercatat', 'unknown' => 'Kartu tidak dikenal', 'lost' => 'Kartu dilaporkan hilang',
             'inactive' => 'Kartu atau siswa nonaktif', 'inactive_station' => 'Stasiun nonaktif', 'no_permit' => 'Siswa belum minta izin',
@@ -139,7 +153,7 @@ new class extends Component {
     @endphp
     @isset($messages[$result])
         <div role="status" class="izin-feedback flex items-center gap-2" data-result="{{ $result }}">
-            @if (in_array($result, ['issued', 'accepted'], true))
+            @if (in_array($result, ['issued', 'accepted', 'teacher_out', 'teacher_in'], true))
                 <flux:icon.check-circle variant="mini" aria-hidden="true" />
             @else
                 <flux:icon.exclamation-circle variant="mini" aria-hidden="true" />
@@ -208,22 +222,25 @@ new class extends Component {
     @endif
     @unless ($pending)
         <div wire:key="scanner-controls" class="izin-panel space-y-4">
-            <flux:select label="Stasiun" wire:model="stationId" x-on:change="setStation($event.target.value)">
-                <option value="0">Pilih stasiun</option>
-                @foreach ($stations as $station)
-                    <option value="{{ $station->id }}">{{ $station->name }}{{ $station->location ? ' · '.$station->location : '' }}</option>
-                @endforeach
-            </flux:select>
-            <form x-on:submit.prevent="submitScan()" class="space-y-2">
-                <label for="scan-uid" class="block font-medium">Pindai kartu RFID</label>
-                <div class="flex min-w-0 items-center gap-2">
-                    <input id="scan-uid" x-ref="uid" x-model="uid" maxlength="64" autocomplete="off" x-bind:inputmode="matchMedia('(pointer: fine)').matches ? 'none' : 'text'"
-                    x-bind:readonly="busy" class="izin-input min-w-0" placeholder="Masukkan UID">
-                    <flux:button type="submit" x-bind:disabled="busy || !uid.trim()" aria-label="Pindai kartu">Scan</flux:button>
+            <form x-on:submit.prevent="submitScan()" class="relative grid justify-items-center gap-3 rounded-xl bg-zinc-50 px-4 py-8 text-center dark:bg-zinc-800/60">
+                <input x-ref="uid" x-model="uid" type="text" tabindex="-1" inputmode="none" maxlength="64"
+                    autocomplete="off" aria-label="Pembaca kartu RFID" x-bind:readonly="busy"
+                    x-on:keydown.enter.prevent="submitScan()" class="sr-only">
+                <div class="relative grid size-16 place-items-center rounded-2xl bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" aria-hidden="true">
+                    <flux:icon.credit-card class="size-8" />
+                    <flux:icon.signal class="absolute -top-2 -right-2 size-6 rounded-full bg-zinc-50 p-1 dark:bg-zinc-800" />
                 </div>
-                <p class="izin-muted" role="status" x-text="$wire.stationId ? 'Siap menerima scan' : 'Pilih stasiun untuk mulai'"></p>
-                @error('uid') <p role="alert" class="izin-error">{{ $message }}</p> @enderror
+                <div class="space-y-1">
+                    <h2 class="text-xl font-semibold tracking-tight">Tempelkan kartu</h2>
+                    <p class="izin-muted">Dekatkan kartu RFID ke reader.</p>
+                </div>
+                <p class="izin-muted inline-flex items-center gap-2" role="status">
+                    <span aria-hidden="true" class="size-2 rounded-full bg-zinc-400" x-bind:class="$wire.stationId && !busy && 'bg-emerald-600'"></span>
+                    <span x-data="{ unavailableMessage: @js($desk === 'gate' ? 'Tidak ada pos satpam aktif' : 'Tidak ada meja perizinan aktif') }"
+                        x-text="busy ? 'Memeriksa kartu…' : ($wire.stationId ? 'Siap membaca kartu' : unavailableMessage)"></span>
+                </p>
             </form>
+            @error('uid') <p role="alert" class="izin-error">{{ $message }}</p> @enderror
         </div>
     @endunless
 </div>
