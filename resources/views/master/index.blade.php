@@ -17,6 +17,7 @@
         ? (($editing ? $editing->teacher_id : request()->query('owner') === 'teacher') ? 'teacher_id' : 'member_id')
         : null;
     $cardOwnerLabel = $cardOwner === 'teacher_id' ? 'guru' : 'siswa';
+    $scanMode = $section === 'cards' && request()->boolean('scan') && ! $editing && ! request()->boolean('create');
     $createLabel = $section === 'cards' ? 'Daftarkan kartu '.$cardOwnerLabel : 'Tambah '.$entity;
 @endphp
 
@@ -31,11 +32,17 @@
                     <p>{{ number_format($rows->total(), 0, ',', '.') }} {{ filled($search) ? 'hasil pencarian' : match ($section) { 'audit_logs' => 'aktivitas', 'cards' => 'kartu terdaftar', default => 'data' } }}</p>
                 </div>
                 @if ($section === 'cards')
-                    @unless ($showForm)
-                        <flux:button :href="route('master.index', [$section, ...$base, 'create' => 1, 'owner' => 'student'])"
-                            variant="primary" wire:navigate icon="plus">
-                            Daftarkan kartu
-                        </flux:button>
+                    @unless ($showForm || $scanMode)
+                        <div class="flex flex-wrap gap-2">
+                            <flux:button :href="route('master.index', [$section, ...$base, 'create' => 1, 'owner' => 'student'])"
+                                variant="primary" wire:navigate icon="plus">
+                                Daftarkan kartu
+                            </flux:button>
+                            <flux:button :href="route('master.index', [$section, ...$base, 'scan' => 1])"
+                                variant="primary" wire:navigate icon="credit-card">
+                                Scan Kartu
+                            </flux:button>
+                        </div>
                     @endunless
                 @elseif ($fields)
                     <flux:button :href="$createUrl" wire:navigate variant="primary" icon="plus">{{ $createLabel }}</flux:button>
@@ -47,7 +54,9 @@
                     <flux:icon.check-circle variant="mini" aria-hidden="true" /> {{ session('status') }}
                 </div>
             @endif
-            @if ($section === 'cards' && $showForm)
+            @if ($scanMode)
+                @include('master.card-scan')
+            @elseif ($section === 'cards' && $showForm)
                 @include('master.form', ['inlineCardRegistration' => true])
             @elseif ($errors->any())
                 <p class="admin-message text-red-700 dark:text-red-300" role="alert">{{ $errors->first() }}</p>

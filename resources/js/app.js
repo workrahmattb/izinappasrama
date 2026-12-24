@@ -1,4 +1,51 @@
 document.addEventListener('alpine:init', () => {
+    window.Alpine.data('cardScanner', (initialUid = '') => {
+        const uid = String(initialUid || '').trim().toUpperCase();
+
+        return {
+            uid,
+            scanned: uid !== '',
+            invalid: false,
+
+            init() {
+                this.$nextTick(() => {
+                    if (this.scanned) {
+                        this.$refs.student?.focus();
+                    } else {
+                        this.focusReader();
+                    }
+                });
+            },
+
+            focusReader() {
+                if (!this.scanned) {
+                    this.$refs.uid?.focus({ preventScroll: true });
+                }
+            },
+
+            capture() {
+                const value = this.uid.trim().toUpperCase();
+                this.invalid = !/^[0-9A-F]{1,64}$/.test(value);
+                if (this.invalid) {
+                    this.uid = '';
+                    this.focusReader();
+                    return;
+                }
+
+                this.uid = value;
+                this.scanned = true;
+                this.$nextTick(() => this.$refs.student?.focus());
+            },
+
+            rescan() {
+                this.uid = '';
+                this.invalid = false;
+                this.scanned = false;
+                this.$nextTick(() => this.focusReader());
+            },
+        };
+    });
+
     window.Alpine.data('permitScanner', (desk) => ({
         uid: '',
         busy: false,

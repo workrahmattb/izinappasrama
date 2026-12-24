@@ -188,6 +188,25 @@ class PermitDeskTest extends TestCase
         $this->get($dorms)->assertOk()->assertSee('Merapi Barat');
     }
 
+    public function test_admin_can_register_student_card_via_scan_flow(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
+        $list = route('master.index', 'cards');
+        $scan = route('master.index', ['cards', 'scan' => 1]);
+
+        $this->get($list)->assertOk()->assertSee('Scan Kartu');
+        $this->get($scan)->assertOk()->assertSee('Tempelkan kartu')->assertSee('Nama siswa');
+
+        $this->from($scan)->post(route('master.save', 'cards'), [
+            'uid' => '0000abcd', 'member_id' => $this->member, 'status' => 'active',
+        ])->assertSessionHasNoErrors()->assertRedirect($list);
+        $this->assertDatabaseHas('cards', ['uid' => '0000ABCD', 'member_id' => $this->member, 'status' => 'active']);
+
+        $this->from($scan)->post(route('master.save', 'cards'), [
+            'uid' => '00001234', 'member_id' => $this->member, 'status' => 'active',
+        ])->assertRedirect($scan)->assertSessionHasErrors('uid');
+    }
+
     public function test_admin_can_manage_master_data_and_public_registration_is_closed(): void
     {
         $this->get('/register')->assertNotFound();

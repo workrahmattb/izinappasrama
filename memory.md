@@ -155,6 +155,16 @@ Untuk mengganti nama atau menambah pos, masuk sebagai Super Admin lalu buka **St
 - Tap kartu aktif di gerbang langsung menutup izin siswa berstatus keluar atau terlambat. Waktu kembali, petugas, stasiun, log scan, dan audit disimpan dalam satu transaksi. Keberangkatan tetap dikonfirmasi satpam.
 - Pint berhasil. PHPUnit mencatat 52 lulus dan dua dilewati. Tes memverifikasi status kembali, daftar Di Luar, log scan, dan perlindungan tap duplikat. Reader fisik belum diperiksa.
 
+### 24 Desember 2026 — MCP Laravel Boost di opencode
+
+- Menambahkan `opencode.json` lokal proyek (diabaikan Git) yang mendaftarkan MCP `laravel-boost` dengan perintah `php artisan boost:mcp`. Restart sesi opencode diperlukan agar server aktif. Aktivasi belum diverifikasi di sesi opencode yang sedang berjalan.
+
+### 24 Desember 2026 — Scan kartu RFID siswa
+
+- Halaman Kartu RFID memiliki tombol **Scan Kartu** di samping **Daftarkan kartu**. Alurnya membuka panel scan lebih dulu, menunggu tap kartu RFID, lalu menampilkan pilihan nama siswa untuk menyimpan kartu aktif.
+- Scan ulang tersedia sebelum disimpan. UID dinormalisasi ke huruf besar, format heksadesimal 1–64 karakter diperiksa di klien dan server, dan UID ganda tetap ditolak validasi. Guru tetap didaftarkan lewat alur Daftarkan kartu yang ada.
+- Build Vite dan Pint berhasil. Tes baru untuk alur scan, validasi UID ganda, dan tautan tombol lulus; seluruh suite mencatat 53 lulus dan dua dilewati. Tampilan dan reader fisik belum diuji di browser.
+
 ## Peta kode
 
 | Area | Lokasi |
